@@ -84,7 +84,7 @@ CENTRAL_REF=main scripts/adopt.sh Will855/fakeStore node   # tras fusionar el PR
 
 | Fichero | Cuando usarla | Entradas (`with:`) |
 |---|---|---|
-| `.github/workflows/ci-node.yml` | Node/JS/TS: Next.js, Express, monorepos | `node-version`, `working-directory`, `package-manager` (`npm`/`pnpm`/`yarn`/`auto`), `pnpm-version`, `cache`, `run-install`, `run-build`, `run-tests`, `test-command` |
+| `.github/workflows/ci-node.yml` | Node/JS/TS: Next.js, Express, monorepos | `node-version`, `working-directory`, `package-manager` (`npm`/`pnpm`/`yarn`/`auto`), `pnpm-version` (vacio = la del campo `packageManager` del `package.json`), `cache`, `run-install`, `run-build`, `run-tests`, `test-command` |
 | `.github/workflows/ci-go.yml` | Go | `go-version`, `working-directory`, `run-vet`, `run-tests`, `test-command` |
 | `.github/workflows/ci-static.yml` | HTML/CSS/JS sin build | `path`, `fail-on-missing` |
 | `.github/workflows/ci-sql.yml` | Migraciones PL/pgSQL | `path`, `pattern` |

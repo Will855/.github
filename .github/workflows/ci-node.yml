@@ -19,9 +19,9 @@ on:
         default: "auto"
         type: string
       pnpm-version:
-        description: "Version de pnpm a instalar (solo si package-manager = pnpm)"
+        description: "Version de pnpm a instalar. Vacio = se usa la del campo 'packageManager' del package.json (si el repo no lo tiene, hay que indicar aqui la version)"
         required: false
-        default: "9"
+        default: ""
         type: string
       cache:
         description: "Usar la cache de dependencias de setup-node"
@@ -90,13 +90,28 @@ jobs:
           esac
           echo "pm=$pm" >> "$GITHUB_OUTPUT"
           echo "lockfile=$lockfile" >> "$GITHUB_OUTPUT"
-          echo "Gestor de paquetes: $pm (lockfile: $lockfile)"
+
+          # Version de pnpm: la que se pide explicitamente; si no, la del campo
+          # 'packageManager' del package.json (la lee pnpm/action-setup); y si el
+          # package.json no lo tiene, una version por defecto.
+          pnpm_version='${{ inputs.pnpm-version }}'
+          if [ -z "$pnpm_version" ]; then
+            pm_field=''
+            if [ -f package.json ]; then
+              pm_field="$(python3 -c "import json;print(json.load(open('package.json')).get('packageManager',''))" 2>/dev/null || true)"
+            fi
+            if [ -z "$pm_field" ]; then
+              pnpm_version='9'
+            fi
+          fi
+          echo "pnpm_version=$pnpm_version" >> "$GITHUB_OUTPUT"
+          echo "Gestor de paquetes: $pm (lockfile: $lockfile, pnpm: $pnpm_version)"
 
       - name: Instalar pnpm
         if: steps.meta.outputs.pm == 'pnpm'
         uses: pnpm/action-setup@v4
         with:
-          version: ${{ inputs.pnpm-version }}
+          version: ${{ steps.meta.outputs.pnpm_version }}
 
       - name: Configurar Node.js
         uses: actions/setup-node@v4
