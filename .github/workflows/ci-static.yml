@@ -47,9 +47,11 @@ jobs:
         env:
           FAIL_ON_MISSING: ${{ inputs.fail-on-missing }}
         run: |
-          set -uo pipefail
-          python3 .central-ci/scripts/check_static_refs.py '${{ inputs.path }}'
-          status=$?
+          # OJO: el shell por defecto de GitHub viene con '-e', asi que el codigo
+          # de salida del script se captura con '|| status=$?' (si no, el paso
+          # aborta antes de poder avisar en modo warning).
+          status=0
+          python3 .central-ci/scripts/check_static_refs.py '${{ inputs.path }}' || status=$?
           if [ "$status" -ne 0 ] && [ "$FAIL_ON_MISSING" = "false" ]; then
             echo "::warning::Hay referencias a ficheros que no existen, pero fail-on-missing=false: se continua."
             exit 0
