@@ -1,0 +1,58 @@
+name: Validar plantillas
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-templates-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validar plantillas y scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Comprobar que los workflows son YAML valido
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in .github/workflows/*.yml .github/settings.yml; do
+            python3 -c "import yaml,sys; yaml.safe_load(open(sys.argv[1]))" "$f"
+            echo "OK  $f"
+          done
+
+      - name: Comprobar la sintaxis de los scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n scripts/adopt.sh
+          echo "OK  scripts/adopt.sh"
+          python3 -m py_compile scripts/check_static_refs.py scripts/check_sql_migrations.py
+          echo "OK  scripts/*.py"
+
+      - name: Comprobar que los workflows tienen las reglas de casa
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in .github/workflows/ci-*.yml; do
+            python3 - "$f" <<'PY'
+          import sys, yaml
+          f = sys.argv[1]
+          d = yaml.safe_load(open(f))
+          assert "workflow_call" in d[True], f"{f}: no es un workflow reutilizable (on: workflow_call)"
+          assert d.get("permissions") == {"contents": "read"}, f"{f}: permisos incorrectos"
+          assert "concurrency" in d, f"{f}: falta concurrency"
+          for job, spec in d["jobs"].items():
+              assert spec.get("timeout-minutes", 0) <= 10, f"{f}: timeout-minutes > 10 en {job}"
+          print(f"OK  {f}")
+          PY
+          done
