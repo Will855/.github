@@ -85,9 +85,9 @@ CENTRAL_REF=main scripts/adopt.sh Will855/fakeStore node   # tras fusionar el PR
 |---|---|---|
 | `.github/workflows/ci-node.yml` | Node/JS/TS: Next.js, Express, monorepos | `node-version`, `working-directory`, `package-manager` (`npm`/`pnpm`/`yarn`/`auto`), `pnpm-version` (vacio = la del campo `packageManager` del `package.json`), `cache`, `run-install`, `run-build`, `run-tests`, `test-command` |
 | `.github/workflows/ci-go.yml` | Go | `go-version`, `working-directory`, `run-vet`, `run-tests`, `test-command` |
-| `.github/workflows/ci-static.yml` | HTML/CSS/JS sin build | `path`, `fail-on-missing` |
-| `.github/workflows/ci-sql.yml` | Migraciones PL/pgSQL | `path`, `pattern` |
-| `.github/workflows/ci-python.yml` | Python | `python-version`, `working-directory`, `requirements-file`, `extra-requirements`, `test-path`, `run-tests` |
+| `.github/workflows/ci-static.yml` | HTML/CSS/JS sin build | `path`, `fail-on-missing`, `scripts-ref` |
+| `.github/workflows/ci-sql.yml` | Migraciones PL/pgSQL | `path`, `pattern`, `scripts-ref` |
+| `.github/workflows/ci-python.yml` | Python | `python-version`, `working-directory`, `requirements-file`, `extra-requirements`, `test-path`, `run-tests`, `scripts-ref` |
 
 Todas las plantillas:
 
@@ -197,4 +197,10 @@ nada por si solo, y no habilita ni deshabilita nada a mano.
 * Las plantillas nunca escriben en el repo: solo leen (`contents: read`).
 * `scripts/check_static_refs.py` y `scripts/check_sql_migrations.py` se ejecutan
   desde el propio repo central: las plantillas los descargan con
-  `actions/checkout` en `.central-ci/`.
+  `actions/checkout` en `.central-ci/`, del ref indicado en la entrada
+  `scripts-ref` (por defecto `v1`, el mismo tag que usan los consumidores).
+  **Si se cambian los scripts, hay que volver a mover el tag `v1`**:
+
+  ```bash
+  git tag -f v1 && git push -f origin v1
+  ```

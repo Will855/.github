@@ -3,6 +3,11 @@ name: CI Python (reutilizable)
 on:
   workflow_call:
     inputs:
+      scripts-ref:
+        description: "Ref del repo central de donde se descargan los scripts de comprobacion (por defecto el tag v1)"
+        required: false
+        default: "v1"
+        type: string
       python-version:
         description: "Version de Python a usar"
         required: false
