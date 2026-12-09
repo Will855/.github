@@ -1,0 +1,17 @@
+# Configuracion de la cuenta/repo en formato Probot Settings (https://github.com/probot/settings).
+#
+# IMPORTANTE: este fichero SOLO surte efecto si la GitHub App "Settings" (probot/settings)
+# esta instalada en la cuenta de Will855. Mientras no lo este, este fichero es
+# documentacion: lo que se aplica de verdad es `~/bin/gh-policy apply`.
+#
+# Instalar la app: https://github.com/apps/settings-app/installations/new
+#
+# Formato de referencia: https://github.com/probot/settings#readme
+
+# Secret scanning: deteccion de secretos en el contenido del repo y en los pushes.
+secret_scanning:
+  enabled: true
+
+# Secret scanning push protection: bloquea los pushes que introducen secretos.
+secret_scanning_push_protection:
+  enabled: true

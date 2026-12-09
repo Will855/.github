@@ -1,0 +1,120 @@
+name: CI Python (reutilizable)
+
+on:
+  workflow_call:
+    inputs:
+      scripts-ref:
+        description: "Ref del repo central de donde se descargan los scripts de comprobacion (por defecto el tag v1)"
+        required: false
+        default: "v1"
+        type: string
+      python-version:
+        description: "Version de Python a usar"
+        required: false
+        default: "3.12"
+        type: string
+      working-directory:
+        description: "Directorio donde vive el codigo (por defecto, la raiz del repo)"
+        required: false
+        default: "."
+        type: string
+      requirements-file:
+        description: "Fichero de requisitos (si esta vacio, se autodetecta requirements.txt)"
+        required: false
+        default: ""
+        type: string
+      extra-requirements:
+        description: "Dependencias extra a instalar, separadas por espacios"
+        required: false
+        default: ""
+        type: string
+      test-path:
+        description: "Ruta de los tests (si esta vacia, se autodetecta tests/ o test_*.py)"
+        required: false
+        default: ""
+        type: string
+      run-tests:
+        description: "Ejecutar los tests si se detectan"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: py-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-ci:
+    name: Python CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout del repo consumidor
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: Instalar dependencias
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          REQUIREMENTS_FILE: ${{ inputs.requirements-file }}
+          EXTRA_REQUIREMENTS: ${{ inputs.extra-requirements }}
+        run: |
+          set -euo pipefail
+          reqs='${{ inputs.requirements-file }}'
+          if [ -z "$reqs" ]; then
+            for candidate in requirements.txt pyproject.toml; do
+              if [ -f "$candidate" ]; then
+                reqs="$candidate"
+                break
+              fi
+            done
+          fi
+          if [ -n "$reqs" ] && [ -f "$reqs" ]; then
+            echo "Instalando dependencias de $reqs"
+            pip install --upgrade pip
+            pip install -r "$reqs"
+          else
+            echo "No hay fichero de requisitos: no se instalan dependencias del proyecto."
+          fi
+          pip install pytest
+          if [ -n "$EXTRA_REQUIREMENTS" ]; then
+            echo "Instalando dependencias extra: $EXTRA_REQUIREMENTS"
+            pip install $EXTRA_REQUIREMENTS
+          fi
+
+      - name: Tests
+        if: inputs.run-tests
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          TEST_PATH: ${{ inputs.test-path }}
+        run: |
+          set -euo pipefail
+          target='${{ inputs.test-path }}'
+          if [ -z "$target" ]; then
+            for candidate in tests test; do
+              if [ -d "$candidate" ]; then
+                target="$candidate"
+                break
+              fi
+            done
+          fi
+          if [ -z "$target" ]; then
+            if ls test_*.py *_test.py >/dev/null 2>&1; then
+              target='.'
+            fi
+          fi
+          if [ -z "$target" ]; then
+            echo "No se han encontrado tests en el repositorio: se omiten."
+            exit 0
+          fi
+          echo "Ejecutando pytest sobre '$target'"
+          python -m pytest "$target"

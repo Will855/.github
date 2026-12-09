@@ -1,0 +1,193 @@
+name: CI Node (reutilizable)
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: "Version de Node.js a usar"
+        required: false
+        default: "22"
+        type: string
+      working-directory:
+        description: "Directorio donde vive el package.json (por defecto, la raiz del repo)"
+        required: false
+        default: "."
+        type: string
+      package-manager:
+        description: "Gestor de paquetes: npm | pnpm | yarn | auto (detecta por lockfile)"
+        required: false
+        default: "auto"
+        type: string
+      pnpm-version:
+        description: "Version de pnpm a instalar. Vacio = se usa la del campo 'packageManager' del package.json (si el repo no lo tiene, hay que indicar aqui la version)"
+        required: false
+        default: ""
+        type: string
+      cache:
+        description: "Usar la cache de dependencias de setup-node"
+        required: false
+        default: true
+        type: boolean
+      run-install:
+        description: "Instalar dependencias"
+        required: false
+        default: true
+        type: boolean
+      run-build:
+        description: "Ejecutar el script 'build' si el package.json lo define"
+        required: false
+        default: true
+        type: boolean
+      run-tests:
+        description: "Ejecutar el script 'test' si el package.json lo define"
+        required: false
+        default: false
+        type: boolean
+      test-command:
+        description: "Comando de test alternativo (tiene prioridad sobre el script 'test')"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: node-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node-ci:
+    name: Node CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout del repo consumidor
+        uses: actions/checkout@v4
+
+      - name: Detectar gestor de paquetes
+        id: meta
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        run: |
+          set -euo pipefail
+          pm='${{ inputs.package-manager }}'
+          if [ "$pm" = "auto" ]; then
+            if [ -f pnpm-lock.yaml ]; then
+              pm='pnpm'
+            elif [ -f yarn.lock ]; then
+              pm='yarn'
+            elif [ -f package-lock.json ]; then
+              pm='npm'
+            else
+              pm='npm'
+            fi
+          fi
+          case "$pm" in
+            pnpm) lockfile='pnpm-lock.yaml' ;;
+            yarn) lockfile='yarn.lock' ;;
+            *)    lockfile='package-lock.json' ;;
+          esac
+          echo "pm=$pm" >> "$GITHUB_OUTPUT"
+          echo "lockfile=$lockfile" >> "$GITHUB_OUTPUT"
+
+          # Version de pnpm: la que se pide explicitamente; si no, la del campo
+          # 'packageManager' del package.json (la lee pnpm/action-setup); y si el
+          # package.json no lo tiene, una version por defecto.
+          pnpm_version='${{ inputs.pnpm-version }}'
+          if [ -z "$pnpm_version" ]; then
+            pm_field=''
+            if [ -f package.json ]; then
+              pm_field="$(python3 -c "import json;print(json.load(open('package.json')).get('packageManager',''))" 2>/dev/null || true)"
+            fi
+            if [ -z "$pm_field" ]; then
+              pnpm_version='9'
+            fi
+          fi
+          echo "pnpm_version=$pnpm_version" >> "$GITHUB_OUTPUT"
+          echo "Gestor de paquetes: $pm (lockfile: $lockfile, pnpm: $pnpm_version)"
+
+      - name: Instalar pnpm
+        if: steps.meta.outputs.pm == 'pnpm'
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ steps.meta.outputs.pnpm_version }}
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: ${{ inputs.cache && steps.meta.outputs.pm || '' }}
+          cache-dependency-path: ${{ inputs.working-directory }}/${{ steps.meta.outputs.lockfile }}
+
+      - name: Instalar dependencias
+        if: inputs.run-install
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          PM: ${{ steps.meta.outputs.pm }}
+        run: |
+          set -euo pipefail
+          case "$PM" in
+            pnpm)
+              if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+              ;;
+            yarn)
+              if [ -f yarn.lock ]; then yarn install --frozen-lockfile; else yarn install; fi
+              ;;
+            *)
+              if [ -f package-lock.json ]; then npm ci; else npm install; fi
+              ;;
+          esac
+
+      - name: Build
+        if: inputs.run-build
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          PM: ${{ steps.meta.outputs.pm }}
+        run: |
+          set -euo pipefail
+          if [ ! -f package.json ]; then
+            echo "No hay package.json en el directorio de trabajo: se omite el build."
+            exit 0
+          fi
+          if python3 -c "import json,sys; s=json.load(open('package.json')).get('scripts',{}); sys.exit(0 if 'build' in s else 1)"; then
+            echo "Ejecutando build..."
+            case "$PM" in
+              pnpm) pnpm run build ;;
+              yarn) yarn build ;;
+              *)    npm run build ;;
+            esac
+          else
+            echo "El package.json no define script 'build': se omite el build."
+          fi
+
+      - name: Tests
+        if: inputs.run-tests
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          PM: ${{ steps.meta.outputs.pm }}
+          TEST_COMMAND: ${{ inputs.test-command }}
+        run: |
+          set -euo pipefail
+          if [ -n "$TEST_COMMAND" ]; then
+            echo "Ejecutando comando de test alternativo: $TEST_COMMAND"
+            eval "$TEST_COMMAND"
+            exit 0
+          fi
+          if [ ! -f package.json ]; then
+            echo "No hay package.json en el directorio de trabajo: se omiten los tests."
+            exit 0
+          fi
+          if python3 -c "import json,sys; s=json.load(open('package.json')).get('scripts',{}); sys.exit(0 if 'test' in s else 1)"; then
+            echo "Ejecutando tests..."
+            case "$PM" in
+              pnpm) pnpm run test ;;
+              yarn) yarn test ;;
+              *)    npm test ;;
+            esac
+          else
+            echo "El package.json no define script 'test': se omiten los tests."
+          fi
