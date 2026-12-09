@@ -1,0 +1,52 @@
+name: CI Static (reutilizable)
+
+on:
+  workflow_call:
+    inputs:
+      path:
+        description: "Ruta a comprobar (por defecto, la raiz del repo)"
+        required: false
+        default: "."
+        type: string
+      fail-on-missing:
+        description: "Fallar si falta algun fichero referenciado (si es false, solo avisa)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: static-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-ci:
+    name: Comprobar referencias de ficheros estaticos
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout del repo consumidor
+        uses: actions/checkout@v4
+
+      - name: Traer los scripts del repo central
+        uses: actions/checkout@v4
+        with:
+          repository: Will855/.github
+          ref: main
+          path: .central-ci
+
+      - name: Comprobar que los ficheros referenciados existen
+        shell: bash
+        env:
+          FAIL_ON_MISSING: ${{ inputs.fail-on-missing }}
+        run: |
+          set -uo pipefail
+          python3 .central-ci/scripts/check_static_refs.py '${{ inputs.path }}'
+          status=$?
+          if [ "$status" -ne 0 ] && [ "$FAIL_ON_MISSING" = "false" ]; then
+            echo "::warning::Hay referencias a ficheros que no existen, pero fail-on-missing=false: se continua."
+            exit 0
+          fi
+          exit "$status"

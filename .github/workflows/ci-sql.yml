@@ -1,0 +1,44 @@
+name: CI SQL (reutilizable)
+
+on:
+  workflow_call:
+    inputs:
+      path:
+        description: "Carpeta donde estan las migraciones .sql (por defecto, la raiz del repo)"
+        required: false
+        default: "."
+        type: string
+      pattern:
+        description: "Patron de los ficheros a validar"
+        required: false
+        default: "*.sql"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sql-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sql-ci:
+    name: Validar migraciones SQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout del repo consumidor
+        uses: actions/checkout@v4
+
+      - name: Traer los scripts del repo central
+        uses: actions/checkout@v4
+        with:
+          repository: Will855/.github
+          ref: main
+          path: .central-ci
+
+      - name: Validar las migraciones
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .central-ci/scripts/check_sql_migrations.py '${{ inputs.path }}' '${{ inputs.pattern }}'

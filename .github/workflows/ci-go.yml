@@ -1,0 +1,84 @@
+name: CI Go (reutilizable)
+
+on:
+  workflow_call:
+    inputs:
+      go-version:
+        description: "Version de Go a usar (1.22 por defecto, la estable actual)"
+        required: false
+        default: "1.22"
+        type: string
+      working-directory:
+        description: "Directorio donde vive el go.mod (por defecto, la raiz del repo)"
+        required: false
+        default: "."
+        type: string
+      run-vet:
+        description: "Ejecutar 'go vet ./...'"
+        required: false
+        default: true
+        type: boolean
+      run-tests:
+        description: "Ejecutar 'go test ./...'"
+        required: false
+        default: true
+        type: boolean
+      test-command:
+        description: "Comando de test alternativo (tiene prioridad sobre 'go test ./...')"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go-ci:
+    name: Go CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout del repo consumidor
+        uses: actions/checkout@v4
+
+      - name: Configurar Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ inputs.go-version }}
+          cache: true
+          cache-dependency-path: ${{ inputs.working-directory }}/go.sum
+
+      - name: Vet
+        if: inputs.run-vet
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        run: |
+          set -euo pipefail
+          if [ -f go.mod ]; then
+            go vet ./...
+          else
+            echo "No hay go.mod en el directorio de trabajo: se omite 'go vet'."
+          fi
+
+      - name: Tests
+        if: inputs.run-tests
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          TEST_COMMAND: ${{ inputs.test-command }}
+        run: |
+          set -euo pipefail
+          if [ -n "$TEST_COMMAND" ]; then
+            echo "Ejecutando comando de test alternativo: $TEST_COMMAND"
+            eval "$TEST_COMMAND"
+            exit 0
+          fi
+          if [ -f go.mod ]; then
+            go test ./...
+          else
+            echo "No hay go.mod en el directorio de trabajo: se omiten los tests."
+          fi
