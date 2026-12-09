@@ -91,7 +91,6 @@ jobs:
   ci:
     name: CI
     uses: $CENTRAL_REPO/.github/workflows/ci-node.yml@$CENTRAL_REF
-    timeout-minutes: 10
     with:
       node-version: "22"
       working-directory: "$WORKING_DIR"
@@ -118,7 +117,6 @@ jobs:
   ci:
     name: CI
     uses: $CENTRAL_REPO/.github/workflows/ci-go.yml@$CENTRAL_REF
-    timeout-minutes: 10
     with:
       go-version: "1.22"
       working-directory: "$WORKING_DIR"
@@ -144,7 +142,6 @@ jobs:
   ci:
     name: CI
     uses: $CENTRAL_REPO/.github/workflows/ci-static.yml@$CENTRAL_REF
-    timeout-minutes: 5
     with:
       path: "$WORKING_DIR"
 EOF
@@ -169,7 +166,6 @@ jobs:
   ci:
     name: CI
     uses: $CENTRAL_REPO/.github/workflows/ci-sql.yml@$CENTRAL_REF
-    timeout-minutes: 5
     with:
       path: "$WORKING_DIR"
       pattern: "*.sql"
@@ -195,7 +191,6 @@ jobs:
   ci:
     name: CI
     uses: $CENTRAL_REPO/.github/workflows/ci-python.yml@$CENTRAL_REF
-    timeout-minutes: 10
     with:
       python-version: "3.12"
       working-directory: "$WORKING_DIR"

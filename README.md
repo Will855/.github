@@ -62,7 +62,6 @@ jobs:
   ci:
     name: CI
     uses: Will855/.github/.github/workflows/ci-node.yml@v1
-    timeout-minutes: 10
     with:
       node-version: "22"
       run-tests: false
@@ -95,7 +94,10 @@ Todas las plantillas:
 * se disparan solo con `on: workflow_call` (nunca se ejecutan solas),
 * piden `permissions: contents: read` (sin ningun permiso de escritura),
 * tienen `concurrency` con `cancel-in-progress: true` (cancela los runs antiguos),
-* tienen `timeout-minutes` en cada job (10 como maximo),
+* tienen `timeout-minutes` en cada job (10 como maximo). Ojo: en el repo
+  consumidor el job que llama a la plantilla **no** puede llevar
+  `timeout-minutes` (GitHub lo rechaza: solo se admite en jobs con `steps`); el
+  limite de tiempo va dentro de la plantilla.
 * detectan si existe el script de `build` / `test` antes de ejecutarlo.
 
 ### Que hace exactamente cada una
